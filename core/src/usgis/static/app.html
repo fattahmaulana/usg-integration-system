@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>USG</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5b6570; --line:#d9dee3; --bg:#f6f7f9; --accent:#0b6e4f; --warn:#a4400a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; gap:1rem; align-items:center; padding:.75rem 1.25rem; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { font-size:1.1rem; margin:0 auto 0 0; }
+  main { max-width:1200px; margin:0 auto; padding:1rem 1.25rem 3rem; }
+  section { background:#fff; border:1px solid var(--line); border-radius:6px; padding:1rem 1.25rem; margin-top:1rem; }
+  h2 { font-size:1rem; margin:0 0 .75rem; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:.4rem .5rem; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:.85rem; }
+  form.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:.6rem 1rem; align-items:end; }
+  label { display:grid; gap:.2rem; font-size:.85rem; color:var(--muted); }
+  input, select, button { font:inherit; padding:.35rem .5rem; border:1px solid var(--line); border-radius:4px; }
+  button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
+  button.plain { background:#fff; color:var(--ink); border-color:var(--line); }
+  .badge { padding:.15rem .5rem; border-radius:999px; font-size:.8rem; background:#e6f2ed; color:var(--accent); }
+  .badge.bad { background:#fbe9e0; color:var(--warn); }
+  .msg { min-height:1.3rem; margin:.5rem 0 0; color:var(--warn); }
+  .empty { color:var(--muted); }
+  a { color:var(--accent); }
+  :focus-visible { outline:3px solid #f0b429; outline-offset:1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-t="title"></h1>
+  <span id="status" class="badge" role="status"></span>
+  <button id="lang" class="plain" type="button"></button>
+  <a href="/" data-t="viewer"></a>
+  <button id="logout" class="plain" type="button" data-t="logout"></button>
+</header>
+<main>
+  <section aria-labelledby="h-queue">
+    <h2 id="h-queue" data-t="queue"></h2>
+    <table>
+      <thead><tr>
+        <th data-t="received"></th><th data-t="patientId"></th><th data-t="patientName"></th>
+        <th data-t="images"></th><th data-t="reason"></th><th data-t="linkTo"></th><th></th>
+      </tr></thead>
+      <tbody id="queue"></tbody>
+    </table>
+    <p class="msg" id="queue-msg" role="alert"></p>
+  </section>
+
+  <section aria-labelledby="h-new">
+    <h2 id="h-new" data-t="newOrder"></h2>
+    <form id="new" class="grid">
+      <label><span data-t="mrn"></span><input name="mrn" required maxlength="64"></label>
+      <label><span data-t="patientName"></span><input name="name" required maxlength="200"></label>
+      <label><span data-t="birthDate"></span><input name="birth_date" type="date"></label>
+      <label><span data-t="sex"></span>
+        <select name="sex"><option value=""></option><option>M</option><option>F</option><option>O</option></select></label>
+      <label><span data-t="procedure"></span><input name="procedure_description" required maxlength="64"></label>
+      <label><span data-t="scheduled"></span><input name="scheduled_at" type="datetime-local" required></label>
+      <label><span data-t="device"></span><input name="station_aet" maxlength="16"></label>
+      <label><span data-t="accession"></span><input name="accession_number" maxlength="16" pattern="[A-Za-z0-9._\-]{1,16}"></label>
+      <button type="submit" data-t="create"></button>
+    </form>
+    <p class="msg" id="new-msg" role="alert"></p>
+  </section>
+
+  <section aria-labelledby="h-orders">
+    <h2 id="h-orders" data-t="orders"></h2>
+    <table>
+      <thead><tr>
+        <th data-t="scheduled"></th><th data-t="accession"></th><th data-t="mrn"></th><th data-t="patientName"></th>
+        <th data-t="procedure"></th><th data-t="status"></th><th></th>
+      </tr></thead>
+      <tbody id="orders"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+"use strict";
+const T = {
+  id: { title: "USG: order dan antrean verifikasi", viewer: "Viewer", logout: "Keluar", lang: "English",
+    queue: "Antrean verifikasi", received: "Diterima", patientId: "ID pasien", patientName: "Nama pasien",
+    images: "Gambar", reason: "Alasan", linkTo: "Tautkan ke nomor akses", link: "Tautkan", open: "Buka",
+    newOrder: "Order baru", mrn: "No. rekam medis", birthDate: "Tanggal lahir", sex: "Jenis kelamin",
+    procedure: "Pemeriksaan", scheduled: "Jadwal", device: "AE Title alat (opsional)",
+    accession: "Nomor akses (opsional)", create: "Buat order", orders: "Order", status: "Status",
+    cancel: "Batalkan", empty: "Tidak ada data.", ok: "Sistem normal", degraded: "Ada masalah: ",
+    saved: "Tersimpan.", forbidden: "Peran Anda tidak boleh melakukan ini.", failed: "Gagal: ",
+    no_matching_order: "Tidak ada order cocok", patient_id_mismatch: "ID pasien tidak cocok",
+    order_cancelled: "Order dibatalkan", accession_and_study_uid_disagree: "Nomor akses dan UID berbeda",
+    scheduled_s: "terjadwal", images_received: "gambar diterima", completed: "selesai", cancelled: "dibatalkan" },
+  en: { title: "Ultrasound: orders and verification queue", viewer: "Viewer", logout: "Log out", lang: "Bahasa Indonesia",
+    queue: "Verification queue", received: "Received", patientId: "Patient ID", patientName: "Patient name",
+    images: "Images", reason: "Reason", linkTo: "Link to accession number", link: "Link", open: "Open",
+    newOrder: "New order", mrn: "Medical record no.", birthDate: "Date of birth", sex: "Sex",
+    procedure: "Procedure", scheduled: "Scheduled", device: "Device AE title (optional)",
+    accession: "Accession number (optional)", create: "Create order", orders: "Orders", status: "Status",
+    cancel: "Cancel", empty: "Nothing here.", ok: "System OK", degraded: "Problem: ",
+    saved: "Saved.", forbidden: "Your role may not do this.", failed: "Failed: ",
+    no_matching_order: "No matching order", patient_id_mismatch: "Patient ID mismatch",
+    order_cancelled: "Order cancelled", accession_and_study_uid_disagree: "Accession and UID disagree",
+    scheduled_s: "scheduled", images_received: "images received", completed: "completed", cancelled: "cancelled" },
+};
+let lang = localStorage.getItem("usgis-lang") || "id";
+const t = (k) => T[lang][k] ?? k;
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const r = await fetch(path, { ...options, headers: { "Content-Type": "application/json" } });
+  if (r.status === 401) { location.href = "/login?next=/app"; throw new Error("login"); }
+  if (r.status === 403) throw new Error(t("forbidden"));
+  if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(t("failed") + (b.detail ?? r.status)); }
+  return r.json();
+}
+
+// Every value comes from devices or the SIMRS: build cells with textContent, never innerHTML.
+function cell(row, value) { const td = row.insertCell(); if (value instanceof Node) td.append(value); else td.textContent = value ?? ""; return td; }
+function when(iso) { return iso ? new Date(iso).toLocaleString(lang === "id" ? "id-ID" : "en-GB") : ""; }
+function link(href, text) { const a = document.createElement("a"); a.href = href; a.textContent = text; return a; }
+function empty(tbody, cols) { if (!tbody.rows.length) cell(tbody.insertRow(), t("empty")).colSpan = cols; }
+
+async function loadQueue() {
+  const rows = await api("/api/studies?link_status=pending&limit=200");
+  const tbody = $("queue"); tbody.replaceChildren();
+  for (const s of rows) {
+    const tr = tbody.insertRow();
+    cell(tr, when(s.received_at)); cell(tr, s.dicom_patient_id); cell(tr, s.dicom_patient_name);
+    cell(tr, s.instances); cell(tr, t(s.pending_reason));
+    const form = document.createElement("form");
+    const input = Object.assign(document.createElement("input"), { required: true, maxLength: 16, value: s.dicom_accession || "" });
+    input.setAttribute("aria-label", t("linkTo"));
+    const btn = Object.assign(document.createElement("button"), { type: "submit", textContent: t("link") });
+    form.append(input, " ", btn);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/studies/${encodeURIComponent(s.study_instance_uid)}/link`,
+          { method: "POST", body: JSON.stringify({ accession_number: input.value.trim() }) });
+        $("queue-msg").textContent = t("saved"); await refresh();
+      } catch (err) { $("queue-msg").textContent = err.message; }
+    };
+    cell(tr, form);
+    cell(tr, link(`/viewer?StudyInstanceUIDs=${encodeURIComponent(s.study_instance_uid)}`, t("open")));
+  }
+  empty(tbody, 7);
+}
+
+async function loadOrders() {
+  const rows = await api("/api/orders?limit=200");
+  const tbody = $("orders"); tbody.replaceChildren();
+  for (const o of rows) {
+    const tr = tbody.insertRow();
+    cell(tr, when(o.scheduled_at)); cell(tr, o.accession_number); cell(tr, o.patient_mrn);
+    cell(tr, o.patient_name); cell(tr, o.procedure_description);
+    cell(tr, t(o.status === "scheduled" ? "scheduled_s" : o.status));
+    if (o.status === "scheduled") {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "plain", textContent: t("cancel") });
+      b.onclick = async () => { try { await api(`/api/orders/${encodeURIComponent(o.accession_number)}/cancel`, { method: "POST" }); await refresh(); } catch (err) { alert(err.message); } };
+      cell(tr, b);
+    } else {
+      cell(tr, link(`/api/patients/${encodeURIComponent(o.patient_mrn)}/viewer`, t("open")));
+    }
+  }
+  empty(tbody, 7);
+}
+
+async function loadStatus() {
+  const r = await fetch("/api/status"); const s = await r.json().catch(() => ({ problems: ["?"] }));
+  const el = $("status");
+  el.textContent = r.ok ? t("ok") : t("degraded") + (s.problems || []).join(", ");
+  el.className = r.ok ? "badge" : "badge bad";
+}
+
+$("new").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const body = {
+    patient: { mrn: f.mrn.trim(), name: f.name.trim(), birth_date: f.birth_date || null, sex: f.sex || null },
+    procedure_description: f.procedure_description.trim(), scheduled_at: f.scheduled_at,
+    station_aet: f.station_aet.trim() || null, accession_number: f.accession_number.trim() || null,
+  };
+  try { const o = await api("/api/orders", { method: "POST", body: JSON.stringify(body) });
+    $("new-msg").textContent = `${t("saved")} ${o.accession_number}`; e.target.reset(); await refresh();
+  } catch (err) { $("new-msg").textContent = err.message; }
+};
+
+$("lang").onclick = () => { lang = lang === "id" ? "en" : "id"; localStorage.setItem("usgis-lang", lang); render(); };
+$("logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); location.href = "/login"; };
+
+function render() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  $("lang").textContent = t("lang");
+  refresh();
+}
+async function refresh() { await Promise.all([loadQueue(), loadOrders(), loadStatus()]).catch((e) => console.error(e)); }
+render();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>

@@ -9,8 +9,8 @@
 		-Server
 	}
 
-	# Login page and REST API: the core app does its own authentication.
-	@core path /api/* /login
+	# Login page, staff page and REST API: the core app does its own authentication.
+	@core path /api/* /login /app
 	handle @core {
 		reverse_proxy core:8000
 	}

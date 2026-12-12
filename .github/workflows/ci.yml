@@ -37,20 +37,16 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt && playwright install --with-deps chromium
 
-      - name: Create .env with random secrets
+      - name: Create .env with the installer script, then point the adapter at the test FHIR server
         run: |
-          gen() { python -c "import secrets; print(secrets.token_urlsafe(24))"; }
-          sed -e "s/^USG_ADMIN_PASSWORD=$/USG_ADMIN_PASSWORD=$(gen)/" \
-              -e "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(gen)/" \
-              -e "s/^ORTHANC_PASSWORD=$/ORTHANC_PASSWORD=$(gen)/" \
-              -e "s/^USGIS_DB_PASSWORD=$/USGIS_DB_PASSWORD=$(gen)/" \
-              -e "s|^USGIS_ADAPTER=none$|USGIS_ADAPTER=fhir|" \
-              -e "s|^USGIS_ADAPTER_URL=$|USGIS_ADAPTER_URL=http://fhir:8080/fhir|" \
-              -e "s|^USGIS_SYNC_INTERVAL=30$|USGIS_SYNC_INTERVAL=3|" \
-              -e "s/^RESTIC_PASSWORD=$/RESTIC_PASSWORD=$(gen)/" .env.example > .env
-          if grep -E '^(USG_ADMIN_PASSWORD|POSTGRES_PASSWORD|ORTHANC_PASSWORD|USGIS_DB_PASSWORD|USGIS_ADAPTER_URL)=$' .env; then
+          sh scripts/init-env.sh localhost | grep -v -E "login|password" || true
+          sed -i -e "s|^USGIS_ADAPTER=none$|USGIS_ADAPTER=fhir|" \
+                 -e "s|^USGIS_ADAPTER_URL=$|USGIS_ADAPTER_URL=http://fhir:8080/fhir|" \
+                 -e "s|^USGIS_SYNC_INTERVAL=30$|USGIS_SYNC_INTERVAL=3|" .env
+          if grep -E '^(USG_ADMIN_PASSWORD|POSTGRES_PASSWORD|ORTHANC_PASSWORD|USGIS_DB_PASSWORD|RESTIC_PASSWORD|USGIS_ADAPTER_URL)=$' .env; then
             echo "empty value in .env"; exit 1
           fi
+          test "$(stat -c %a .env)" = 600
 
       - name: Register the test device
         run: |
@@ -74,7 +70,7 @@ jobs:
       - name: Integration tests
         run: |
           set -a; . ./.env; set +a
-          USG_CA_CERT=build/root.crt pytest -v -rP -p no:cacheprovider tests/integration/test_phase1.py tests/integration/test_phase2.py tests/integration/test_phase3.py tests/integration/test_phase4.py
+          USG_CA_CERT=build/root.crt pytest -v -rP -p no:cacheprovider tests/integration/test_phase1.py tests/integration/test_phase2.py tests/integration/test_phase3.py tests/integration/test_ui.py tests/integration/test_phase4.py
 
       - name: Service logs
         if: always()
@@ -105,11 +101,18 @@ jobs:
           docker build -t usgis-core:scan core
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 usgis-core:scan
+      - name: Our patched Orthanc image (fails on fixable CRITICAL)
+        run: |
+          docker build -t usgis-orthanc:scan deploy/orthanc
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 usgis-orthanc:scan
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
+            --quiet --severity HIGH --ignore-unfixed usgis-orthanc:scan | grep -E "^Total" || true
       - name: Third-party images (report only)
         if: always()
         run: |
           mkdir -p build
-          for img in orthancteam/orthanc:26.11.1 ohif/app:v3.13.18 caddy:2.11.9-alpine postgres:18.7-alpine; do
+          for img in ohif/app:v3.13.18 caddy:2.11.9-alpine postgres:18.7-alpine; do
             echo "== $img" | tee -a build/trivy-third-party.txt
             docker run --rm aquasec/trivy:0.77.0 image --quiet --severity HIGH,CRITICAL --ignore-unfixed \
               --format table "$img" >> build/trivy-third-party.txt 2>&1 || true
