@@ -5,19 +5,20 @@
 Sistem open source yang menerima gambar dari alat USG berstandar DICOM, menyimpannya, menampilkannya di browser,
 menautkannya ke order dan pasien yang benar, dan menyambung ke SIMRS mana pun lewat adapter.
 
-> **Status: Fase 3 (adapter). Belum untuk penggunaan klinis.** Baru diuji dengan gambar sintetis.
-> Belum ada alat fisik yang diuji.
+> **Versi 0.1.0. Belum untuk penggunaan klinis.** Baru diuji dengan gambar sintetis.
+> Belum ada alat fisik yang diuji ([alat yang sudah diuji](docs/devices.md)).
 
 ## Mulai cepat
 
 Butuh Docker dengan Docker Compose v2.
 
 ```sh
-cp .env.example .env      # lalu isi setiap nilai kosong dengan string acak yang panjang
-docker compose up -d
+sh scripts/init-env.sh <IP-LAN-server>   # membuat .env berisi kata sandi acak dan menampilkan login pertama
+docker compose up -d --build
 ```
 
-Buka `https://<USG_HOSTNAME>` dan masuk dengan `USG_ADMIN_USER` / `USG_ADMIN_PASSWORD` (dibuat saat pertama berjalan).
+Buka `https://<server>/app` (halaman staf: order dan antrean verifikasi) atau `https://<server>/` (penampil gambar).
+Panduan lengkap instalasi, backup, pemulihan, pemantauan, dan pembaruan: [docs/id/operations.md](docs/id/operations.md).
 Referensi REST API: `https://<USG_HOSTNAME>/api/docs`.
 
 Sertifikat berasal dari CA privat yang dibuat Caddy saat pertama berjalan. Agar browser tidak memberi peringatan,
@@ -37,10 +38,10 @@ Pengecekan IP butuh server Linux: Docker Desktop (Windows/macOS) menyembunyikan 
 
 ## Cara gambar ditautkan
 
-Buat order lewat `POST /api/orders`; setiap order terjadwal muncul di Modality Worklist alat.
+Buat order di halaman staf `/app` atau lewat `POST /api/orders`; setiap order terjadwal muncul di Modality Worklist alat.
 Saat gambar masuk, study ditautkan ke order lewat nomor akses, lalu lewat Study Instance UID, dan hanya jika
 ID pasien cocok. Selain itu masuk antrean verifikasi (`GET /api/studies?link_status=pending`), tempat petugas
-menautkannya manual (`POST /api/studies/{uid}/link`). Tidak ada yang dibuang. Setiap tindakan tercatat di log
+menautkannya manual di `/app` (atau `POST /api/studies/{uid}/link`). Tidak ada yang dibuang. Setiap tindakan tercatat di log
 audit; `GET /api/audit/verify` memeriksa rantai hash-nya.
 
 Peran: `admin` (semua), `operator` (order, penautan), `doctor` (baca dan lihat gambar).
@@ -72,6 +73,11 @@ ruff check . && ruff format --check . && mypy core/src core/tests tools tests &&
 
 Uji integrasi butuh stack yang berjalan. CI menjalankannya di setiap pull request (`.github/workflows/ci.yml`).
 Keputusan arsitektur ada di `docs/adr/`.
+
+## Kontribusi dan keamanan
+
+[CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md),
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Lisensi
 

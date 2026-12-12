@@ -37,3 +37,11 @@ Further decisions:
   The IP check only works where Docker preserves the client IP (Linux hosts, not Docker Desktop).
 - Orthanc's HTTP port is never published; only Caddy and the core reach it, with their own password.
 - The core and the ingest worker both write the worklist folder, serialised by a PostgreSQL advisory lock.
+- Orthanc forgets modalities registered over REST when it restarts, so the ingest worker pushes the device list
+  again every 30 s (found by the Orthanc-restart fault test).
+- The Orthanc image is rebuilt with current Ubuntu security updates (`deploy/orthanc/Dockerfile`), because the
+  upstream image carried fixable CRITICAL packages.
+- Backups use restic in a separate `backup` service (database dumps + DICOM files, encrypted, retention, optional
+  second repository); restore is tested end to end in CI.
+- The staff page `/app` is one static HTML file served by the core and uses only the public REST API, so it adds
+  no build step or frontend dependency.
