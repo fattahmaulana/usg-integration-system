@@ -98,6 +98,7 @@ class FhirAdapter:
     def from_env(cls, env: Mapping[str, str]) -> Self:
         client = client_from_env(env)
         client.headers["Accept"] = "application/fhir+json"
+        client.headers["Cache-Control"] = "no-cache"  # some servers (HAPI) reuse search results for a minute
         # Default: every active request. Narrow it to ultrasound for a SIMRS that keeps all orders on one server.
         return cls(client, env.get("USGIS_FHIR_ORDER_QUERY") or "status=active")
 

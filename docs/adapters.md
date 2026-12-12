@@ -23,12 +23,13 @@ Pick one of four ways. Set it in `.env`, then `docker compose up -d`.
 and nothing is sent back. To open a patient's images from any SIMRS screen, link to:
 
 ```
-https://<USG_HOSTNAME>/?mrn=<patient MRN>          all studies of the patient (viewer study list)
-https://<USG_HOSTNAME>/viewer?StudyInstanceUIDs=<uid>   one study
+https://<USG_HOSTNAME>/api/patients/<patient MRN>/viewer   all studies of exactly this patient
+https://<USG_HOSTNAME>/viewer?StudyInstanceUIDs=<uid>      one study
 ```
 
-The user logs in once; the link then opens the viewer. Studies without an order wait in the verification queue,
-which in this mode is optional to work through.
+The user logs in if needed and lands on the images; every opening is written to the audit log.
+Do **not** link to the viewer's own `/?mrn=` search: it matches substrings, so MRN `123` would also list `1234`.
+Studies without an order wait in the verification queue, which in this mode is optional to work through.
 
 ## 2. Generic REST (recommended for most SIMRS; any language)
 
@@ -129,7 +130,8 @@ Sistem bicara dengan SIMRS lewat **adapter** yang punya empat fungsi: ambil orde
 beri tahu gambar diterima, dan perbarui status order. Pilih salah satu cara di `.env`:
 
 1. **Tanpa SIMRS / SIMRS tanpa order (mode tautan):** `USGIS_ADAPTER=none`. Order dibuat petugas. Dari SIMRS, cukup
-   buat tautan `https://<host>/?mrn=<no. RM>` untuk membuka semua gambar pasien.
+   buat tautan `https://<host>/api/patients/<no. RM>/viewer` untuk membuka semua gambar pasien itu saja.
+   Jangan memakai `/?mrn=` milik viewer: pencariannya substring, jadi RM `123` juga menampilkan `1234`.
 2. **REST (disarankan, bahasa apa pun):** `USGIS_ADAPTER=rest`, isi `USGIS_ADAPTER_URL` dan `USGIS_ADAPTER_TOKEN`.
    SIMRS cukup membuat empat endpoint: `GET /orders?status=pending`, `GET /patients/{mrn}`,
    `POST /orders/{id}/images`, `PUT /orders/{id}/status`. Format JSON ada di bagian 2 di atas; contoh lengkap

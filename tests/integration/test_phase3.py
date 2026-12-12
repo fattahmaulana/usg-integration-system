@@ -108,29 +108,31 @@ def test_contract_test_passes_against_fhir_server(fhir_patient: str) -> None:
     assert "adapter conforms" in r.stdout
 
 
-def test_link_mode_patient_link_opens_study_list(fhir_patient: str) -> None:
-    """docs/adapters.md link mode: https://<host>/?mrn=<MRN> lists that patient's studies."""
+def test_link_mode_patient_link_opens_exactly_that_patient(admin: requests.Session, fhir_patient: str) -> None:
+    """docs/adapters.md link mode: /api/patients/<MRN>/viewer, after login, opens that patient's studies only."""
     from conftest import ADMIN
     from playwright.sync_api import sync_playwright
 
     mrn = f"SYN{STUDY:05d}"
+    # Exact match: "SYN0010" is a prefix of SYN00101..SYN00109 (phase 2) but no patient's MRN.
+    assert admin.get(f"{BASE}/api/patients/SYN0010/viewer", allow_redirects=False, timeout=30).status_code == 404
+    r = admin.get(f"{BASE}/api/patients/{mrn}/viewer", allow_redirects=False, timeout=30)
+    uid = generate.uid("study", str(STUDY))
+    assert r.status_code == 302 and r.headers["location"] == f"/viewer?StudyInstanceUIDs={uid}"
+
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_context(ignore_https_errors=True).new_page()
-        page.goto(f"{BASE}/login")
+        page = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 800}).new_page()
+        page.goto(f"{BASE}/api/patients/{mrn}/viewer")  # not logged in yet: goes through the login page
+        page.wait_for_url("**/login?next=*")
         page.fill("#u", ADMIN[0])
         page.fill("#p", ADMIN[1])
-        page.click("button")
-        page.wait_for_url(lambda url: "/login" not in url)
-        seen: list[str] = []
-        page.on("request", lambda r: seen.append(r.url) if "/dicom-web/studies" in r.url else None)
-        page.goto(f"{BASE}/?mrn={mrn}")
-        try:
-            page.get_by_text("SYNTHETIC ABDOMEN US").first.wait_for(timeout=30_000)
-        finally:
-            page.screenshot(path=str(SYNTH.parent / "link-mode.png"))
-            print("QIDO requests:", seen)
-        rows = page.locator("text=SYNTHETIC ABDOMEN US").count()
+        with page.expect_response(lambda r: "/frames/" in r.url and r.status == 200, timeout=60_000):
+            page.click("button")
+        page.wait_for_selector("canvas", timeout=30_000)
+        page.wait_for_timeout(2000)
+        page.screenshot(path=str(SYNTH.parent / "link-mode.png"))
         browser.close()
-    assert any(mrn in u for u in seen), seen
-    assert rows == 1, f"{rows} studies listed for one patient"
+
+    log = admin.get(f"{BASE}/api/audit", params={"limit": 50}, timeout=30).json()
+    assert any(e["action"] == "patient.viewer_opened" and e["entity_id"] == mrn for e in log)

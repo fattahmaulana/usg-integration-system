@@ -5,11 +5,13 @@ import secrets
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
+import httpx
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import audit, config, db, orders, worklist
@@ -17,6 +19,7 @@ from .orders import Accession, NewOrder
 
 settings = config.load()
 hasher = PasswordHasher()
+orthanc = httpx.Client(base_url=settings.orthanc_url, auth=("orthanc", settings.orthanc_password), timeout=30)
 DUMMY_HASH = hasher.hash(secrets.token_hex(16))  # verify against it when the user is unknown: same timing
 COOKIE = "usgis_session"
 MAX_FAILED_LOGINS = 10
@@ -156,11 +159,32 @@ document.getElementById('f').onsubmit = async (e) => {
   e.preventDefault();
   const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({username: u.value, password: p.value})});
-  if (r.ok) location.href = '/';
+  const next = new URLSearchParams(location.search).get('next') || '/';
+  if (r.ok) location.href = next.startsWith('/') && !next.startsWith('//') ? next : '/';
   else document.getElementById('err').textContent =
     r.status === 429 ? 'Terlalu banyak percobaan / Too many attempts' : 'Login gagal / Login failed';
 };
 </script></body></html>"""
+
+
+@app.get("/api/patients/{mrn}/viewer", response_model=None)
+def patient_viewer(mrn: str, conn: Conn, request: Request) -> RedirectResponse:
+    """Link mode: open every study of exactly this patient. The viewer's own `/?mrn=` search is a substring
+    match (MRN 123 also lists 1234), so SIMRS links must use this endpoint instead."""
+    user = session_user(conn, request)
+    if user is None:
+        return RedirectResponse(f"/login?next={quote(request.url.path)}", 302)
+    if not mrn or any(c in mrn for c in "*?\\"):  # Orthanc would treat these as wildcards
+        raise HTTPException(400, "invalid MRN")
+    found = orthanc.post(
+        "/tools/find", json={"Level": "Study", "Query": {"PatientID": mrn}, "Expand": True}
+    ).raise_for_status()
+    uids = [st["MainDicomTags"]["StudyInstanceUID"] for st in found.json()]
+    with conn.transaction():
+        audit.append(conn, user["username"], "patient.viewer_opened", "patient", mrn, studies=len(uids))
+    if not uids:
+        raise HTTPException(404, "no studies for this patient")
+    return RedirectResponse("/viewer?StudyInstanceUIDs=" + ",".join(uids), 302)
 
 
 @app.get("/login", response_class=HTMLResponse)
