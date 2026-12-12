@@ -3,7 +3,7 @@
 import hashlib
 import secrets
 from collections.abc import Callable, Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from argon2 import PasswordHasher
@@ -11,9 +11,9 @@ from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from pydicom.uid import generate_uid
 
-from . import audit, config, db, worklist
+from . import audit, config, db, orders, worklist
+from .orders import Accession, NewOrder
 
 settings = config.load()
 hasher = PasswordHasher()
@@ -31,8 +31,6 @@ app = FastAPI(
 )
 
 Role = Literal["admin", "operator", "doctor"]
-# DICOM SH (16 chars); also safe as a worklist file name.
-Accession = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,16}$")]
 
 
 def get_conn() -> Iterator[db.Conn]:
@@ -173,22 +171,6 @@ def login_page() -> str:
 # ---------- orders ----------
 
 
-class Patient(BaseModel):
-    mrn: str = Field(min_length=1, max_length=64)
-    name: str = Field(min_length=1, max_length=200)
-    birth_date: date | None = None
-    sex: Literal["M", "F", "O"] | None = None
-
-
-class NewOrder(BaseModel):
-    accession_number: Accession | None = None
-    patient: Patient
-    procedure_description: str = Field(min_length=1, max_length=64)
-    station_aet: str | None = Field(default=None, max_length=16)
-    scheduled_at: datetime
-    external_id: str | None = Field(default=None, max_length=200)
-
-
 ORDER_COLUMNS = (
     "o.accession_number, o.status, o.procedure_description, o.station_aet, o.scheduled_at,"
     " o.study_instance_uid, o.external_id, p.mrn AS patient_mrn, p.name AS patient_name"
@@ -197,31 +179,10 @@ ORDER_COLUMNS = (
 
 @app.post("/api/orders", status_code=201)
 def create_order(body: NewOrder, conn: Conn, user: Staff) -> dict[str, Any]:
-    accession = body.accession_number or "U" + secrets.token_hex(6).upper()
-    p = body.patient
-    with conn.transaction():
-        patient_id = conn.execute(
-            "INSERT INTO patient (mrn, name, birth_date, sex) VALUES (%s, %s, %s, %s)"
-            " ON CONFLICT (mrn) DO UPDATE SET name = EXCLUDED.name, birth_date = EXCLUDED.birth_date,"
-            " sex = EXCLUDED.sex RETURNING id",
-            (p.mrn, p.name, p.birth_date, p.sex),
-        ).fetchone()["id"]  # type: ignore[index]
-        if conn.execute("SELECT 1 FROM orders WHERE accession_number = %s", (accession,)).fetchone():
-            raise HTTPException(409, "accession number already exists")
-        conn.execute(
-            "INSERT INTO orders (accession_number, patient_id, procedure_description, station_aet,"
-            " scheduled_at, study_instance_uid, external_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (
-                accession,
-                patient_id,
-                body.procedure_description,
-                body.station_aet,
-                body.scheduled_at,
-                generate_uid(),
-                body.external_id,
-            ),
-        )
-        audit.append(conn, user["username"], "order.created", "order", accession)
+    try:
+        accession = orders.create(conn, user["username"], body)
+    except orders.Conflict as e:
+        raise HTTPException(409, str(e)) from e
     worklist.sync(conn, settings.worklist_dir)
     return get_order(accession, conn, user)
 
@@ -250,13 +211,14 @@ def get_order(accession: str, conn: Conn, user: AnyUser) -> dict[str, Any]:
 @app.post("/api/orders/{accession}/cancel")
 def cancel_order(accession: str, conn: Conn, user: Staff) -> dict[str, Any]:
     with conn.transaction():
-        done = conn.execute(
+        row = conn.execute(
             "UPDATE orders SET status = 'cancelled', updated_at = now()"
-            " WHERE accession_number = %s AND status = 'scheduled'",
+            " WHERE accession_number = %s AND status = 'scheduled' RETURNING id",
             (accession,),
-        ).rowcount
-        if not done:
+        ).fetchone()
+        if row is None:
             raise HTTPException(409, "only scheduled orders can be cancelled")
+        orders.notify(conn, "status", row["id"], status="cancelled")
         audit.append(conn, user["username"], "order.cancelled", "order", accession)
     worklist.sync(conn, settings.worklist_dir)
     return get_order(accession, conn, user)
@@ -306,10 +268,7 @@ def link_study(study_uid: str, body: Link, conn: Conn, user: Staff) -> dict[str,
             " WHERE study_instance_uid = %s",
             (order["id"], study_uid),
         )
-        conn.execute(
-            "UPDATE orders SET status = 'images_received', updated_at = now() WHERE id = %s AND status = 'scheduled'",
-            (order["id"],),
-        )
+        orders.images_received(conn, order["id"], study_uid)
         audit.append(conn, user["username"], "study.linked_manual", "study", study_uid, accession=body.accession_number)
     worklist.sync(conn, settings.worklist_dir)
     return {
