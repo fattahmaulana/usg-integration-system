@@ -3,6 +3,23 @@
 
 name: usgis
 
+x-core: &core
+  build: ./core
+  image: usgis-core:local
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment:
+    USGIS_DATABASE_URL: postgresql://usgis:${USGIS_DB_PASSWORD:?set USGIS_DB_PASSWORD in .env}@postgres/usgis
+    ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:?set ORTHANC_PASSWORD in .env}
+    USG_ADMIN_USER: ${USG_ADMIN_USER:?set USG_ADMIN_USER in .env}
+    USG_ADMIN_PASSWORD: ${USG_ADMIN_PASSWORD:?set USG_ADMIN_PASSWORD in .env}
+    USG_TIMEZONE: ${USG_TIMEZONE:-Asia/Jakarta}
+  volumes:
+    - worklists:/worklists
+    - ./devices:/devices:ro
+
 services:
   postgres:
     image: postgres:18.7-alpine
@@ -11,8 +28,10 @@ services:
       POSTGRES_USER: orthanc
       POSTGRES_DB: orthanc
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      USGIS_DB_PASSWORD: ${USGIS_DB_PASSWORD:?set USGIS_DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql
+      - ./deploy/postgres/init-usgis.sh:/docker-entrypoint-initdb.d/init-usgis.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U orthanc -d orthanc"]
       interval: 5s
@@ -29,12 +48,25 @@ services:
       ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:?set ORTHANC_PASSWORD in .env}
       DICOM_WEB_PLUGIN_ENABLED: "true"
       POSTGRESQL_PLUGIN_ENABLED: "true"
+      WORKLISTS_PLUGIN_ENABLED: "true"
     volumes:
       - ./deploy/orthanc/orthanc.json:/etc/orthanc/orthanc.json:ro
       - dicom:/var/lib/orthanc/db
+      - worklists:/worklists:ro
     ports:
       # DICOM DIMSE for the ultrasound devices. HTTP (8042) is never published: it is reached only through Caddy.
       - "${USG_DICOM_PORT:-4242}:4242"
+
+  # REST API, login, worklist writer.
+  core:
+    <<: *core
+
+  # Follows Orthanc's change feed: hashes, records and links every received image.
+  ingest:
+    <<: *core
+    command: ["python", "-m", "usgis", "ingest"]
+    healthcheck:
+      disable: true
 
   ohif:
     image: ohif/app:v3.13.18
@@ -45,19 +77,16 @@ services:
   caddy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
-    depends_on: [orthanc, ohif]
+    depends_on: [orthanc, ohif, core]
     environment:
       USG_HOSTNAME: ${USG_HOSTNAME:-localhost}
-      USG_ADMIN_USER: ${USG_ADMIN_USER:?set USG_ADMIN_USER in .env}
-      USG_ADMIN_PASSWORD: ${USG_ADMIN_PASSWORD:?set USG_ADMIN_PASSWORD in .env}
       ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:?set ORTHANC_PASSWORD in .env}
-    # Hash the admin password and build Orthanc's credentials at start, so .env holds only plain values.
+    # Build Orthanc's basic-auth header at start, so .env holds only the plain password.
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        export USG_ADMIN_HASH="$$(caddy hash-password --plaintext "$$USG_ADMIN_PASSWORD")"
         export ORTHANC_BASIC="$$(printf 'orthanc:%s' "$$ORTHANC_PASSWORD" | base64 -w0)"
-        unset USG_ADMIN_PASSWORD ORTHANC_PASSWORD
+        unset ORTHANC_PASSWORD
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
       - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -66,14 +95,35 @@ services:
       - "${USG_HTTP_PORT:-80}:80"
       - "${USG_HTTPS_PORT:-443}:443"
 
-  # Test-only DICOM device simulator (DCMTK). Started only with `--profile test`.
+  # Test-only DICOM devices (DCMTK). Started only with `--profile test`.
   simulator:
     profiles: ["test"]
     build: ./tools/simulator
+    image: usgis-simulator:local
+    command: ["sleep", "infinity"]
     volumes:
       - ./build/synth:/data:ro
+    networks:
+      default:
+        ipv4_address: 172.30.250.50  # registered in tests/integration/devices/simulator.yaml
+
+  # Same AE title as the simulator but another IP: must be rejected.
+  simulator-rogue:
+    profiles: ["test"]
+    image: usgis-simulator:local
+    command: ["sleep", "infinity"]
+    depends_on: [simulator]
+    volumes:
+      - ./build/synth:/data:ro
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24  # change if it collides with the clinic LAN
 
 volumes:
   pgdata:
   dicom:
+  worklists:
   caddy_data:

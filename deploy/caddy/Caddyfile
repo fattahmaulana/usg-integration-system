@@ -1,18 +1,26 @@
-# shortcut: one shared admin login via basic_auth; Phase 2 replaces it with per-user roles (forward_auth to core).
 {$USG_HOSTNAME} {
 	tls internal
 
-	basic_auth {
-		{$USG_ADMIN_USER} {$USG_ADMIN_HASH}
+	# Login page and REST API: the core app does its own authentication.
+	@core path /api/* /login
+	handle @core {
+		reverse_proxy core:8000
 	}
 
-	handle /dicom-web/* {
-		reverse_proxy orthanc:8042 {
-			header_up Authorization "Basic {$ORTHANC_BASIC}"
-		}
-	}
-
+	# Viewer and DICOMweb: allowed only with a valid core session (see /auth/check in core/src/usgis/api.py).
 	handle {
-		reverse_proxy ohif:80
+		forward_auth core:8000 {
+			uri /auth/check
+		}
+
+		handle /dicom-web/* {
+			reverse_proxy orthanc:8042 {
+				header_up Authorization "Basic {$ORTHANC_BASIC}"
+			}
+		}
+
+		handle {
+			reverse_proxy ohif:80
+		}
 	}
 }

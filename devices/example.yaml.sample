@@ -1,0 +1,6 @@
+# One file per ultrasound device: copy to devices/<name>.yaml and edit.
+# Then run: docker compose restart ingest
+# Only devices listed here can send images or query the worklist.
+ae_title: USG_ROOM1      # Calling AE title configured on the device (1-16 chars)
+host: 192.168.1.50       # Device IP address. Images from any other IP are rejected.
+port: 104                # Device's own DICOM port
