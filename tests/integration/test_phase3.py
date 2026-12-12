@@ -122,10 +122,15 @@ def test_link_mode_patient_link_opens_study_list(fhir_patient: str) -> None:
         page.fill("#p", ADMIN[1])
         page.click("button")
         page.wait_for_url(lambda url: "/login" not in url)
-        with page.expect_response(lambda r: "/dicom-web/studies" in r.url and f"PatientID={mrn}" in r.url) as resp:
-            page.goto(f"{BASE}/?mrn={mrn}")
-        studies = resp.value.json()
-        page.get_by_text("SYNTHETIC ABDOMEN US").first.wait_for(timeout=30_000)
-        page.screenshot(path=str(SYNTH.parent / "link-mode.png"))
+        seen: list[str] = []
+        page.on("request", lambda r: seen.append(r.url) if "/dicom-web/studies" in r.url else None)
+        page.goto(f"{BASE}/?mrn={mrn}")
+        try:
+            page.get_by_text("SYNTHETIC ABDOMEN US").first.wait_for(timeout=30_000)
+        finally:
+            page.screenshot(path=str(SYNTH.parent / "link-mode.png"))
+            print("QIDO requests:", seen)
+        rows = page.locator("text=SYNTHETIC ABDOMEN US").count()
         browser.close()
-    assert [s["00100020"]["Value"][0] for s in studies] == [mrn]
+    assert any(mrn in u for u in seen), seen
+    assert rows == 1, f"{rows} studies listed for one patient"

@@ -45,7 +45,8 @@ def push(conn: Conn, adapter: Adapter, public_url: str) -> int:
         "SELECT x.id, x.kind, x.status, x.attempts, x.study_instance_uid, o.external_id, o.accession_number,"
         " s.received_at,"
         " (SELECT count(*) FROM instance i WHERE i.study_instance_uid = x.study_instance_uid) AS instances"
-        " FROM outbox x JOIN orders o ON o.id = x.order_id LEFT JOIN study s USING (study_instance_uid)"
+        " FROM outbox x JOIN orders o ON o.id = x.order_id"
+        " LEFT JOIN study s ON s.study_instance_uid = x.study_instance_uid"
         " WHERE x.done_at IS NULL AND x.next_attempt_at <= now() ORDER BY x.id LIMIT 50"
     ).fetchall()
     for r in due:
