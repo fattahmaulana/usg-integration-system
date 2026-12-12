@@ -2,6 +2,7 @@
 
 import hashlib
 import secrets
+import shutil
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -324,6 +325,38 @@ def create_user(body: NewUser, conn: Conn, user: Admin) -> dict[str, str]:
     return {"username": body.username, "role": body.role}
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=12, max_length=200)
+
+
+@app.post("/api/users/me/password")
+def change_password(body: PasswordChange, conn: Conn, user: AnyUser) -> dict[str, str]:
+    row = conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()
+    try:
+        hasher.verify(row["password_hash"] if row else DUMMY_HASH, body.current_password)
+    except VerificationError as e:
+        raise HTTPException(403, "current password is wrong") from e
+    with conn.transaction():
+        conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hasher.hash(body.new_password), user["id"]))
+        conn.execute("DELETE FROM session WHERE user_id = %s", (user["id"],))  # log out everywhere
+        audit.append(conn, user["username"], "user.password_changed", "user", user["username"])
+    return {"status": "ok"}
+
+
+@app.post("/api/users/{username}/disable")
+def disable_user(username: str, conn: Conn, user: Admin) -> dict[str, str]:
+    if username == user["username"]:
+        raise HTTPException(409, "you cannot disable yourself")
+    with conn.transaction():
+        row = conn.execute("UPDATE users SET active = false WHERE username = %s RETURNING id", (username,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "user not found")
+        conn.execute("DELETE FROM session WHERE user_id = %s", (row["id"],))
+        audit.append(conn, user["username"], "user.disabled", "user", username)
+    return {"username": username, "active": "false"}
+
+
 @app.get("/api/audit")
 def list_audit(conn: Conn, user: Admin, limit: int = 100) -> list[dict[str, Any]]:
     return conn.execute(
@@ -340,5 +373,40 @@ def verify_audit(conn: Conn, user: Admin) -> dict[str, Any]:
 
 @app.get("/api/health")
 def health(conn: Conn) -> dict[str, str]:
+    """Liveness of the API itself (Docker healthcheck)."""
     conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+MAX_INGEST_LAG = 500  # Orthanc changes not yet processed; a burst of images briefly exceeds small values
+
+
+@app.get("/api/status")
+def status(conn: Conn, response: Response) -> dict[str, Any]:
+    """Whole-system check for any uptime monitor: 200 when fine, 503 with problem codes otherwise.
+    Codes only, no patient data, so it can stay unauthenticated."""
+    problems = []
+    cursor = conn.execute("SELECT seq FROM ingest_cursor WHERE id = 1").fetchone()
+    lag = None
+    try:
+        last = orthanc.get("/changes", params={"last": ""}).raise_for_status().json()["Last"]
+        lag = max(0, last - (cursor["seq"] if cursor else 0))
+        if lag > MAX_INGEST_LAG:
+            problems.append("ingest_behind")
+    except httpx.HTTPError:
+        problems.append("orthanc_unreachable")
+    failing = conn.execute("SELECT count(*) AS n FROM outbox WHERE done_at IS NULL AND attempts >= 3").fetchone()
+    if failing and failing["n"]:
+        problems.append("simrs_unreachable")
+    disk = shutil.disk_usage(settings.dicom_dir)
+    free_pct = round(100 * disk.free / disk.total, 1)
+    if free_pct < settings.min_free_disk_pct:
+        problems.append("disk_low")
+    response.status_code = 503 if problems else 200
+    return {
+        "status": "degraded" if problems else "ok",
+        "problems": problems,
+        "ingest_lag": lag,
+        "notifications_failing": failing["n"] if failing else 0,
+        "disk_free_percent": free_pct,
+    }
