@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-from . import audit, linking, worklist
+from . import audit, linking, orders, worklist
 from .db import Conn
 
 log = logging.getLogger("usgis.ingest")
@@ -68,11 +68,7 @@ def store_instance(conn: Conn, orthanc: httpx.Client, instance_id: str) -> bool:
             ),
         )
         if d.order_id:
-            conn.execute(
-                "UPDATE orders SET status = 'images_received', updated_at = now()"
-                " WHERE id = %s AND status = 'scheduled'",
-                (d.order_id,),
-            )
+            orders.images_received(conn, d.order_id, study_uid)
             audit.append(conn, "system", "study.linked_auto", "study", study_uid, order_id=d.order_id)
             order_changed = True
         else:

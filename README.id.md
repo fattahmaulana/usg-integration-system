@@ -3,9 +3,9 @@
 [English](README.md)
 
 Sistem open source yang menerima gambar dari alat USG berstandar DICOM, menyimpannya, menampilkannya di browser,
-menautkannya ke order dan pasien yang benar, dan (mulai Fase 3) menyambung ke SIMRS mana pun lewat adapter.
+menautkannya ke order dan pasien yang benar, dan menyambung ke SIMRS mana pun lewat adapter.
 
-> **Status: Fase 2 (inti). Belum untuk penggunaan klinis.** Baru diuji dengan gambar sintetis.
+> **Status: Fase 3 (adapter). Belum untuk penggunaan klinis.** Baru diuji dengan gambar sintetis.
 > Belum ada alat fisik yang diuji.
 
 ## Mulai cepat
@@ -44,6 +44,8 @@ menautkannya manual (`POST /api/studies/{uid}/link`). Tidak ada yang dibuang. Se
 audit; `GET /api/audit/verify` memeriksa rantai hash-nya.
 
 Peran: `admin` (semua), `operator` (order, penautan), `doctor` (baca dan lihat gambar).
+
+Menyambungkan SIMRS (REST, FHIR, adapter sendiri, mode tautan): [docs/adapters.md](docs/adapters.md#panduan-cepat-bahasa-indonesia).
 
 ## Kirim gambar uji
 

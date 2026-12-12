@@ -16,9 +16,18 @@ x-core: &core
     USG_ADMIN_USER: ${USG_ADMIN_USER:?set USG_ADMIN_USER in .env}
     USG_ADMIN_PASSWORD: ${USG_ADMIN_PASSWORD:?set USG_ADMIN_PASSWORD in .env}
     USG_TIMEZONE: ${USG_TIMEZONE:-Asia/Jakarta}
+    USG_HOSTNAME: ${USG_HOSTNAME:-localhost}
+    USGIS_ADAPTER: ${USGIS_ADAPTER:-none}
+    USGIS_ADAPTER_URL: ${USGIS_ADAPTER_URL:-}
+    USGIS_ADAPTER_TOKEN: ${USGIS_ADAPTER_TOKEN:-}
+    USGIS_ADAPTER_CA: ${USGIS_ADAPTER_CA:-}
+    USGIS_FHIR_ORDER_QUERY: ${USGIS_FHIR_ORDER_QUERY:-}
+    USGIS_SYNC_INTERVAL: ${USGIS_SYNC_INTERVAL:-30}
+    PYTHONPATH: /app/src:/app/custom
   volumes:
     - worklists:/worklists
     - ./devices:/devices:ro
+    - ./adapters:/app/custom:ro  # your own adapter: USGIS_ADAPTER=module:ClassName
 
 services:
   postgres:
@@ -65,6 +74,13 @@ services:
   ingest:
     <<: *core
     command: ["python", "-m", "usgis", "ingest"]
+    healthcheck:
+      disable: true
+
+  # Talks to the SIMRS through the configured adapter: pulls orders, delivers notifications with retry.
+  sync:
+    <<: *core
+    command: ["python", "-m", "usgis", "sync"]
     healthcheck:
       disable: true
 
@@ -116,6 +132,13 @@ services:
     depends_on: [simulator]
     volumes:
       - ./build/synth:/data:ro
+
+  # Test-only FHIR R4 server standing in for a SIMRS (in-memory: data is lost on restart).
+  fhir:
+    profiles: ["test"]
+    image: hapiproject/hapi:v9.0.0-1
+    ports:
+      - "127.0.0.1:8081:8080"
 
 networks:
   default:

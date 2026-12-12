@@ -3,9 +3,9 @@
 [Bahasa Indonesia](README.id.md)
 
 Open source system that receives images from DICOM ultrasound devices, stores them, shows them in the browser,
-links them to the right order and patient, and (from Phase 3) connects to any hospital information system (SIMRS) through adapters.
+links them to the right order and patient, and connects to any hospital information system (SIMRS) through adapters.
 
-> **Status: Phase 2 (core). Not for clinical use.** Only synthetic test images have been used.
+> **Status: Phase 3 (adapters). Not for clinical use.** Only synthetic test images have been used.
 > No real device has been tested yet.
 
 ## Quick start
@@ -44,6 +44,8 @@ where staff link it by hand (`POST /api/studies/{uid}/link`). Nothing is discard
 log; `GET /api/audit/verify` checks its hash chain.
 
 Roles: `admin` (everything), `operator` (orders, linking), `doctor` (read and view).
+
+SIMRS connection (REST, FHIR, own adapter, link mode): [docs/adapters.md](docs/adapters.md).
 
 ## Send test images
 
