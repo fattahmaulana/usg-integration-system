@@ -45,14 +45,15 @@ jobs:
           if grep -E '^[A-Z_]+=$' .env; then echo "empty value in .env"; exit 1; fi
 
       - name: Register the test device
-        run: cp tests/integration/devices/*.yaml devices/
+        run: |
+          cp tests/integration/devices/*.yaml devices/
+          mkdir -p build/synth  # create it as the runner user; Docker would create it as root
 
       - name: Start the stack (one command) plus test devices
         run: docker compose --profile test up -d --build
 
       - name: Wait for Caddy's internal CA
         run: |
-          mkdir -p build
           for i in $(seq 60); do
             docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt build/root.crt 2>/dev/null && exit 0
             sleep 2
