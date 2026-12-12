@@ -1,6 +1,7 @@
-"""Entry points: `python -m usgis serve` (API) and `python -m usgis ingest` (Orthanc follower)."""
+"""Entry points: serve (API), ingest (Orthanc follower), sync (SIMRS adapter), contract-test (check an adapter)."""
 
 import logging
+import os
 import sys
 import time
 
@@ -8,7 +9,8 @@ import httpx
 import uvicorn
 from argon2 import PasswordHasher
 
-from . import config, db, devices, ingest, worklist
+from . import adapters, config, db, devices, ingest, sync, worklist
+from .adapters import contract
 
 log = logging.getLogger("usgis")
 
@@ -48,8 +50,18 @@ def main(command: str) -> None:
         log.info("registered %d device(s) in Orthanc", len(device_list))
         worklist.sync(conn, s.worklist_dir)
         ingest.loop(conn, orthanc, s.worklist_dir)
+    elif command == "sync":
+        adapter = adapters.load(os.environ)
+        log.info("SIMRS adapter: %s", type(adapter).__name__)
+        sync.loop(conn, adapter, s.worklist_dir, s.public_url, s.sync_interval)
+    elif command == "contract-test":
+        failures = contract.run(adapters.load(os.environ))
+        for f in failures:
+            print("FAIL", f)
+        print("adapter conforms" if not failures else f"{len(failures)} contract failure(s)")
+        sys.exit(1 if failures else 0)
     else:
-        sys.exit("usage: python -m usgis serve|ingest")
+        sys.exit("usage: python -m usgis serve|ingest|sync|contract-test")
 
 
 if __name__ == "__main__":

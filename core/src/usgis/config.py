@@ -13,6 +13,8 @@ class Settings:
     admin_user: str
     admin_password: str
     timezone: str
+    public_url: str
+    sync_interval: int
     session_hours: int = 12
 
 
@@ -27,4 +29,6 @@ def load() -> Settings:
         admin_user=env["USG_ADMIN_USER"],
         admin_password=env["USG_ADMIN_PASSWORD"],
         timezone=env.get("USG_TIMEZONE", "Asia/Jakarta"),
+        public_url=env.get("USG_PUBLIC_URL") or f"https://{env.get('USG_HOSTNAME', 'localhost')}",
+        sync_interval=int(env.get("USGIS_SYNC_INTERVAL", "30")),
     )
