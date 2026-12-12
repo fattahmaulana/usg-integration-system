@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-from . import audit, linking, orders, worklist
+from . import audit, devices, linking, orders, worklist
 from .db import Conn
 
 log = logging.getLogger("usgis.ingest")
@@ -104,9 +104,18 @@ def run_once(conn: Conn, orthanc: httpx.Client, worklist_dir: Path) -> int:
     return len(page["Changes"])
 
 
-def loop(conn: Conn, orthanc: httpx.Client, worklist_dir: Path) -> None:
+DEVICE_RESYNC_S = 30
+
+
+def loop(conn: Conn, orthanc: httpx.Client, worklist_dir: Path, device_list: list[devices.Device]) -> None:
+    next_device_sync = 0.0
     while True:
         try:
+            # Orthanc forgets modalities registered over REST when it restarts; until they are pushed again
+            # every device is rejected. Re-push them regularly (cheap: one request per device).
+            if time.monotonic() >= next_device_sync:
+                devices.sync(orthanc, device_list)
+                next_device_sync = time.monotonic() + DEVICE_RESYNC_S
             if run_once(conn, orthanc, worklist_dir):
                 continue
         except (httpx.HTTPError, OSError) as e:

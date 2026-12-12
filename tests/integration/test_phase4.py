@@ -130,10 +130,18 @@ def test_simrs_network_cut_notification_delivered_later(admin: requests.Session)
 
 
 def test_disk_full_rejects_then_recovers(admin: requests.Session) -> None:
-    fill = "dd if=/dev/zero of=/var/lib/orthanc/db/usgis-fill bs=1M 2>/dev/null; sync; true"
+    # Big blocks first, then small files: ext4 keeps a little room after the first ENOSPC.
+    fill = (
+        "mkdir -p /var/lib/orthanc/db/usgis-fill && cd /var/lib/orthanc/db/usgis-fill"
+        " && dd if=/dev/zero of=big bs=1M 2>/dev/null; i=0;"
+        " while head -c 4096 /dev/zero > f$i 2>/dev/null; do i=$((i+1)); done; sync;"
+        " df -k /var/lib/orthanc/db | tail -1"
+    )
     folder = prepare(90005)
-    compose("exec", "-T", "orthanc", "sh", "-c", fill)
+    df = compose("exec", "-T", "orthanc", "sh", "-c", fill).stdout.split()
+    print("disk after fill (df -k):", df)
     try:
+        assert int(df[3]) < 16, f"disk not full: {df}"
         code, body = status()
         assert code == 503 and "disk_low" in body["problems"], body
         failed = storescu(folder)
@@ -143,7 +151,7 @@ def test_disk_full_rejects_then_recovers(admin: requests.Session) -> None:
         time.sleep(5)
         assert ingested(admin, 90005) == 0
     finally:
-        compose("exec", "-T", "orthanc", "rm", "-f", "/var/lib/orthanc/db/usgis-fill")
+        compose("exec", "-T", "orthanc", "rm", "-rf", "/var/lib/orthanc/db/usgis-fill")
     wait_until(lambda: storescu(folder).returncode == 0, 60, "store after freeing space")
     wait_until(lambda: ingested(admin, 90005) == 2, 60, "ingest after freeing space")
     wait_until(lambda: status()[0] == 200, 60, "status back to ok")

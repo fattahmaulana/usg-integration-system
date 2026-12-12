@@ -50,7 +50,7 @@ def main(command: str) -> None:
                 time.sleep(3)
         log.info("registered %d device(s) in Orthanc", len(device_list))
         worklist.sync(conn, s.worklist_dir)
-        ingest.loop(conn, orthanc, s.worklist_dir)
+        ingest.loop(conn, orthanc, s.worklist_dir, device_list)
     elif command == "sync":
         adapter = adapters.load(os.environ)
         log.info("SIMRS adapter: %s", type(adapter).__name__)
