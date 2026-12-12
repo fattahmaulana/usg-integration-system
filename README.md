@@ -3,9 +3,9 @@
 [Bahasa Indonesia](README.id.md)
 
 Open source system that receives images from DICOM ultrasound devices, stores them, shows them in the browser,
-and (from Phase 2/3) links them to the right patient and to any hospital information system (SIMRS) through adapters.
+links them to the right order and patient, and (from Phase 3) connects to any hospital information system (SIMRS) through adapters.
 
-> **Status: Phase 1 (foundation). Not for clinical use.** Only synthetic test images have been used.
+> **Status: Phase 2 (core). Not for clinical use.** Only synthetic test images have been used.
 > No real device has been tested yet.
 
 ## Quick start
@@ -17,7 +17,8 @@ cp .env.example .env      # then fill every empty value with a long random strin
 docker compose up -d
 ```
 
-Open `https://<USG_HOSTNAME>` and log in with `USG_ADMIN_USER` / `USG_ADMIN_PASSWORD`.
+Open `https://<USG_HOSTNAME>` and log in with `USG_ADMIN_USER` / `USG_ADMIN_PASSWORD` (created on first start).
+REST API reference: `https://<USG_HOSTNAME>/api/docs`.
 
 The certificate comes from a private CA that Caddy creates on first start. To stop browser warnings, install its
 root certificate on each client:
@@ -26,25 +27,45 @@ root certificate on each client:
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt usgis-root.crt
 ```
 
+## Connect a device
+
+1. On the device: destination AE title `USGIS`, server IP, port `USG_DICOM_PORT` (default 4242).
+2. On the server: copy `devices/example.yaml.sample` to `devices/<name>.yaml`, fill in the device's AE title and IP,
+   then `docker compose restart ingest`. Images or worklist queries from any other AE title or IP are rejected.
+
+The IP check needs a Linux host: Docker Desktop (Windows/macOS) hides the device's real IP.
+
+## How images are linked
+
+Create orders through `POST /api/orders`; each scheduled order appears in the device's Modality Worklist.
+When images arrive, the study is linked to its order by accession number, then by Study Instance UID, and only if
+the patient ID matches. Anything else goes to the verification queue (`GET /api/studies?link_status=pending`),
+where staff link it by hand (`POST /api/studies/{uid}/link`). Nothing is discarded. Every action is in the audit
+log; `GET /api/audit/verify` checks its hash chain.
+
+Roles: `admin` (everything), `operator` (orders, linking), `doctor` (read and view).
+
 ## Send test images
 
 ```sh
 pip install -r requirements-dev.txt
-python tools/synth/generate.py build/synth
-docker compose --profile test run --rm simulator storescu +sd -aet USGSIM -aec USGIS orthanc 4242 /data
+python tools/synth/generate.py build/synth/demo
+cp tests/integration/devices/simulator.yaml devices/
+docker compose --profile test up -d
+docker compose exec simulator storescu +sd -aet USGSIM -aec USGIS orthanc 4242 /data/demo
 ```
 
-## Connect a device
+## No Docker on your computer?
 
-Device side: destination AE title `USGIS`, server IP, port `USG_DICOM_PORT` (default 4242).
-Server side (Phase 1): add the device's AE title to `DicomModalities` in `deploy/orthanc/orthanc.json`
-and run `docker compose restart orthanc`. Unknown AE titles are rejected.
+The integration tests run in GitHub Actions on every pull request. To try the system by hand without a local
+Docker, open the repository in GitHub Codespaces (its default image includes Docker) and run the quick start there.
 
 ## Development
 
 ```sh
 pip install -r requirements-dev.txt
-ruff check . && ruff format --check . && mypy tools tests
+pip install -r core/requirements.txt
+ruff check . && ruff format --check . && mypy core/src core/tests tools tests && pytest
 ```
 
 Integration tests need the running stack; CI runs them on every pull request (`.github/workflows/ci.yml`).

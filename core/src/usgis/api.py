@@ -22,7 +22,13 @@ COOKIE = "usgis_session"
 MAX_FAILED_LOGINS = 10
 LOCK_MINUTES = 15
 
-app = FastAPI(title="usg-integration-system", version="0.1.0-dev")
+app = FastAPI(
+    title="usg-integration-system",
+    version="0.1.0-dev",
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
+)
 
 Role = Literal["admin", "operator", "doctor"]
 # DICOM SH (16 chars); also safe as a worklist file name.
