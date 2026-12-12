@@ -16,7 +16,8 @@
 
   "Worklists": {
     "Enable": true,
-    "Database": "/worklists"
+    "Directory": "/worklists",
+    "DeleteWorklistsOnStableStudy": false
   },
 
   "RemoteAccessAllowed": true,

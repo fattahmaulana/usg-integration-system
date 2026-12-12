@@ -11,7 +11,7 @@ from typing import Any
 import generate
 import pytest
 import requests
-from conftest import BASE, CA, SYNTH, compose, login, sql, storescu, wait_until
+from conftest import BASE, CA, SYNTH, findscu, login, sql, storescu, wait_until
 
 FIRST, COUNT, PER_STUDY, NO_ACCESSION = 101, 20, 2, 120
 NUMBERS = range(FIRST, FIRST + COUNT)
@@ -21,13 +21,10 @@ def acc(n: int) -> str:
     return f"ACC{n:06d}"
 
 
-def findscu(accession: str) -> str:
-    r = compose(
-        "exec", "-T", "simulator", "findscu", "-W", "-v", "-aet", "USGSIM", "-aec", "USGIS", "orthanc", "4242",
-        "-k", f"AccessionNumber={accession}", "-k", "PatientID", "-k", "PatientName",
-    )  # fmt: skip
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout + r.stderr
+def worklist_has(accession: str) -> bool:
+    accepted, responses = findscu(accession)
+    assert accepted, responses
+    return accession in responses
 
 
 def our_studies(admin: requests.Session) -> dict[str, dict[str, Any]]:
@@ -51,7 +48,7 @@ def received(admin: requests.Session) -> dict[str, dict[str, Any]]:
             timeout=30,
         )
         assert r.status_code == 201, r.text
-    wait_until(lambda: acc(FIRST) in findscu(acc(FIRST)), 30, "worklist entry")
+    wait_until(lambda: worklist_has(acc(FIRST)), 30, "worklist entry")
 
     generate.main(
         SYNTH / "phase2",
@@ -83,8 +80,8 @@ def test_worklist_serves_scheduled_order(admin: requests.Session) -> None:
     )
     assert r.status_code == 201, r.text
     accession = r.json()["accession_number"]
-    out = findscu(accession)
-    assert accession in out and "SYN99999" in out
+    accepted, responses = findscu(accession)
+    assert accepted and accession in responses and "SYN99999" in responses, responses
 
 
 def test_95_percent_linked_automatically_rest_queued(received: dict[str, dict[str, Any]]) -> None:
@@ -100,8 +97,8 @@ def test_95_percent_linked_automatically_rest_queued(received: dict[str, dict[st
 def test_linked_orders_leave_the_worklist(admin: requests.Session, received: dict[str, Any]) -> None:
     order = admin.get(f"{BASE}/api/orders/{acc(FIRST)}", timeout=30).json()
     assert order["status"] == "images_received"
-    assert acc(FIRST) not in findscu(acc(FIRST))
-    assert acc(NO_ACCESSION) in findscu(acc(NO_ACCESSION))  # still waiting for its images
+    assert not worklist_has(acc(FIRST))
+    assert worklist_has(acc(NO_ACCESSION))  # still waiting for its images
 
 
 def test_manual_link_from_queue(admin: requests.Session, received: dict[str, Any]) -> None:

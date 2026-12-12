@@ -48,6 +48,18 @@ def storescu(folder: str, calling_aet: str = "USGSIM", service: str = "simulator
     )
 
 
+def findscu(accession: str) -> tuple[bool, str]:
+    """Worklist C-FIND as the simulator. Returns (accepted, responses); `-v` also echoes the request, so the
+    request part is cut off to avoid matching our own query."""
+    r = compose(
+        "exec", "-T", "simulator", "findscu", "-W", "-v", "-aet", "USGSIM", "-aec", "USGIS", "orthanc", "4242",
+        "-k", f"AccessionNumber={accession}", "-k", "PatientID", "-k", "PatientName",
+    )  # fmt: skip
+    out = r.stdout + r.stderr
+    accepted = r.returncode == 0 and "Final Find Response (Success)" in out
+    return accepted, "".join(out.split("Find Response:")[1:]) if accepted else out
+
+
 def sql(query: str) -> subprocess.CompletedProcess[str]:
     return compose("exec", "-T", "postgres", "psql", "-U", "orthanc", "-d", "usgis", "-tAc", query)
 
@@ -79,9 +91,8 @@ def admin() -> requests.Session:
     wait_until(ready, 180, "core API")
 
     def device_registered() -> bool:
-        # Orthanc refuses the association until ingest has registered the simulator from devices/*.yaml.
-        probe = ("findscu", "-W", "-aet", "USGSIM", "-aec", "USGIS", "orthanc", "4242", "-k", "AccessionNumber=NONE")
-        return compose("exec", "-T", "simulator", *probe).returncode == 0
+        # Orthanc refuses queries until ingest has registered the simulator from devices/*.yaml.
+        return findscu("NONE")[0]
 
     wait_until(device_registered, 120, "device registration")
     return login(*ADMIN)
