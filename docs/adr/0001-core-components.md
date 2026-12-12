@@ -31,6 +31,9 @@ Further decisions:
 
 ## Consequences
 
-- Phase 1 uses one shared admin login (Caddy `basic_auth`). Phase 2 replaces it with per-user roles.
-- Phase 1 checks only the calling AE title, not the device IP (`DicomCheckModalityHost: false`); Phase 2 generates the modality list from `devices/*.yaml` with IPs.
-- Orthanc's HTTP port is never published; only Caddy reaches it, with its own password.
+- The viewer and DICOMweb sit behind Caddy `forward_auth` to the core's session check; only admins may write
+  through DICOMweb (STOW-RS).
+- The device whitelist (AE title + IP) is generated from `devices/*.yaml` and pushed to Orthanc's modality table.
+  The IP check only works where Docker preserves the client IP (Linux hosts, not Docker Desktop).
+- Orthanc's HTTP port is never published; only Caddy and the core reach it, with their own password.
+- The core and the ingest worker both write the worklist folder, serialised by a PostgreSQL advisory lock.

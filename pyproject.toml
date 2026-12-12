@@ -1,6 +1,6 @@
-# Tooling config only. The core application package arrives in Phase 2.
+# Tooling config for the whole repo. Runtime deps: core/requirements.txt; dev tools: requirements-dev.txt.
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
@@ -10,7 +10,9 @@ ignore = ["S101", "S603", "S607"]  # asserts and subprocess calls with fixed arg
 [tool.mypy]
 strict = true
 python_version = "3.12"
-mypy_path = "tools/synth"
+mypy_path = ["tools/synth", "tests/integration", "core/src"]
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["core/tests"]
+pythonpath = ["core/src"]

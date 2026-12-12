@@ -10,9 +10,14 @@
   "DicomAlwaysAllowFindWorklist": false,
   "DicomAlwaysAllowGet": false,
   "DicomAlwaysAllowMove": false,
-  "DicomCheckModalityHost": false,
-  "DicomModalities": {
-    "usgsim": { "AET": "USGSIM", "Host": "simulator", "Port": 104 }
+  "DicomCheckModalityHost": true,
+  "DicomModalitiesInDatabase": true,
+  "DicomModalities": {},
+
+  "Worklists": {
+    "Enable": true,
+    "Directory": "/worklists",
+    "DeleteWorklistsOnStableStudy": false
   },
 
   "RemoteAccessAllowed": true,

@@ -3,9 +3,9 @@
 [English](README.md)
 
 Sistem open source yang menerima gambar dari alat USG berstandar DICOM, menyimpannya, menampilkannya di browser,
-dan (mulai Fase 2/3) menautkannya ke pasien yang benar dan ke SIMRS mana pun lewat adapter.
+menautkannya ke order dan pasien yang benar, dan (mulai Fase 3) menyambung ke SIMRS mana pun lewat adapter.
 
-> **Status: Fase 1 (fondasi). Belum untuk penggunaan klinis.** Baru diuji dengan gambar sintetis.
+> **Status: Fase 2 (inti). Belum untuk penggunaan klinis.** Baru diuji dengan gambar sintetis.
 > Belum ada alat fisik yang diuji.
 
 ## Mulai cepat
@@ -17,7 +17,8 @@ cp .env.example .env      # lalu isi setiap nilai kosong dengan string acak yang
 docker compose up -d
 ```
 
-Buka `https://<USG_HOSTNAME>` dan masuk dengan `USG_ADMIN_USER` / `USG_ADMIN_PASSWORD`.
+Buka `https://<USG_HOSTNAME>` dan masuk dengan `USG_ADMIN_USER` / `USG_ADMIN_PASSWORD` (dibuat saat pertama berjalan).
+Referensi REST API: `https://<USG_HOSTNAME>/api/docs`.
 
 Sertifikat berasal dari CA privat yang dibuat Caddy saat pertama berjalan. Agar browser tidak memberi peringatan,
 pasang sertifikat akarnya di setiap komputer klien:
@@ -26,25 +27,45 @@ pasang sertifikat akarnya di setiap komputer klien:
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt usgis-root.crt
 ```
 
+## Menyambungkan alat
+
+1. Di alat USG: AE Title tujuan `USGIS`, IP server, port `USG_DICOM_PORT` (bawaan 4242).
+2. Di server: salin `devices/example.yaml.sample` menjadi `devices/<nama>.yaml`, isi AE Title dan IP alat,
+   lalu jalankan `docker compose restart ingest`. Gambar atau query worklist dari AE Title atau IP lain ditolak.
+
+Pengecekan IP butuh server Linux: Docker Desktop (Windows/macOS) menyembunyikan IP asli alat.
+
+## Cara gambar ditautkan
+
+Buat order lewat `POST /api/orders`; setiap order terjadwal muncul di Modality Worklist alat.
+Saat gambar masuk, study ditautkan ke order lewat nomor akses, lalu lewat Study Instance UID, dan hanya jika
+ID pasien cocok. Selain itu masuk antrean verifikasi (`GET /api/studies?link_status=pending`), tempat petugas
+menautkannya manual (`POST /api/studies/{uid}/link`). Tidak ada yang dibuang. Setiap tindakan tercatat di log
+audit; `GET /api/audit/verify` memeriksa rantai hash-nya.
+
+Peran: `admin` (semua), `operator` (order, penautan), `doctor` (baca dan lihat gambar).
+
 ## Kirim gambar uji
 
 ```sh
 pip install -r requirements-dev.txt
-python tools/synth/generate.py build/synth
-docker compose --profile test run --rm simulator storescu +sd -aet USGSIM -aec USGIS orthanc 4242 /data
+python tools/synth/generate.py build/synth/demo
+cp tests/integration/devices/simulator.yaml devices/
+docker compose --profile test up -d
+docker compose exec simulator storescu +sd -aet USGSIM -aec USGIS orthanc 4242 /data/demo
 ```
 
-## Menyambungkan alat
+## Tidak ada Docker di komputer Anda?
 
-Di alat USG: AE Title tujuan `USGIS`, IP server, port `USG_DICOM_PORT` (bawaan 4242).
-Di server (Fase 1): tambahkan AE Title alat ke `DicomModalities` di `deploy/orthanc/orthanc.json`,
-lalu jalankan `docker compose restart orthanc`. AE Title yang tidak dikenal ditolak.
+Uji integrasi berjalan di GitHub Actions pada setiap pull request. Untuk mencoba sistem secara manual tanpa Docker
+lokal, buka repositori di GitHub Codespaces (image bawaannya sudah berisi Docker) lalu jalankan langkah mulai cepat di sana.
 
 ## Pengembangan
 
 ```sh
 pip install -r requirements-dev.txt
-ruff check . && ruff format --check . && mypy tools tests
+pip install -r core/requirements.txt
+ruff check . && ruff format --check . && mypy core/src core/tests tools tests && pytest
 ```
 
 Uji integrasi butuh stack yang berjalan. CI menjalankannya di setiap pull request (`.github/workflows/ci.yml`).
