@@ -110,6 +110,7 @@ services:
   # Same AE title as the simulator but another IP: must be rejected.
   simulator-rogue:
     profiles: ["test"]
+    build: ./tools/simulator
     image: usgis-simulator:local
     command: ["sleep", "infinity"]
     depends_on: [simulator]
