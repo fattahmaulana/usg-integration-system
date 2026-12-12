@@ -1,0 +1,7 @@
+pydicom==3.0.2
+pytest==9.2.0
+requests==2.34.2
+types-requests==2.33.0.20261030
+playwright==1.66.0
+ruff==0.17.7
+mypy==2.4.1

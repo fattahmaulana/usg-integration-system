@@ -1,0 +1,16 @@
+# Tooling config only. The core application package arrives in Phase 2.
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "S603", "S607"]  # asserts and subprocess calls with fixed args are expected in tests and tools
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "tools/synth"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
