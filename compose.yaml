@@ -48,7 +48,8 @@ services:
       retries: 20
 
   orthanc:
-    image: orthancteam/orthanc:26.11.1
+    build: ./deploy/orthanc
+    image: usgis-orthanc:local
     restart: unless-stopped
     depends_on:
       postgres:

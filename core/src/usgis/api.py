@@ -5,6 +5,7 @@ import secrets
 import shutil
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
@@ -28,7 +29,7 @@ LOCK_MINUTES = 15
 
 app = FastAPI(
     title="usg-integration-system",
-    version="0.1.0-dev",
+    version="0.1.0",
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",
@@ -186,6 +187,17 @@ def patient_viewer(mrn: str, conn: Conn, request: Request) -> RedirectResponse:
     if not uids:
         raise HTTPException(404, "no studies for this patient")
     return RedirectResponse("/viewer?StudyInstanceUIDs=" + ",".join(uids), 302)
+
+
+APP_PAGE = (Path(__file__).parent / "static" / "app.html").read_text(encoding="utf-8")
+
+
+@app.get("/app", response_model=None)
+def operator_app(conn: Conn, request: Request) -> HTMLResponse | RedirectResponse:
+    """Bilingual page for staff: verification queue, new order, order list. All data via the REST API."""
+    if session_user(conn, request) is None:
+        return RedirectResponse("/login?next=/app", 302)
+    return HTMLResponse(APP_PAGE)
 
 
 @app.get("/login", response_class=HTMLResponse)
