@@ -1,6 +1,14 @@
 {$USG_HOSTNAME} {
 	tls internal
 
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
 	# Login page and REST API: the core app does its own authentication.
 	@core path /api/* /login
 	handle @core {
