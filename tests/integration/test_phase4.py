@@ -6,14 +6,33 @@ CI puts DICOM storage on a small dedicated filesystem (tests/integration/compose
 
 import subprocess
 import time
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 import generate
+import pytest
 import requests
 from conftest import ADMIN, BASE, CA, SYNTH, compose, login, sql, storescu, wait_until
 from test_phase3 import fhir_get, fhir_post, service_request
 
 NETWORK, FHIR_CONTAINER = "usgis_default", "usgis-fhir-1"
+LOGS = SYNTH.parent / "logs"
+
+
+def save_logs(name: str, since: str | None = None) -> None:
+    LOGS.mkdir(exist_ok=True)
+    args = ["logs", "--no-color", "--timestamps"] + (["--since", since] if since else [])
+    out = compose(*args, timeout=120)
+    (LOGS / f"{name}.log").write_text(out.stdout + out.stderr, encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
+def service_logs(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Keep each fault test's service logs as CI evidence."""
+    start = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    yield
+    save_logs(request.node.name, start)
 
 
 def status() -> tuple[int, dict[str, Any]]:
@@ -166,6 +185,7 @@ def test_backup_and_restore_round_trip(admin: requests.Session) -> None:
     backup = compose("run", "--rm", "backup", "backup.sh", timeout=900)
     assert backup.returncode == 0, backup.stdout[-2000:] + backup.stderr[-2000:]
 
+    save_logs("before-restore")
     assert compose("down", "-v", timeout=300).returncode == 0
     wiped = compose("run", "--rm", "backup", "sh", "-c", "find /dicom -mindepth 1 -delete; ls -A /dicom | wc -l")
     assert wiped.stdout.strip().endswith("0"), wiped.stdout + wiped.stderr

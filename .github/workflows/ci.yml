@@ -87,6 +87,7 @@ jobs:
           path: |
             build/*.png
             build/compose.log
+            build/logs/
 
   security:
     runs-on: ubuntu-24.04
