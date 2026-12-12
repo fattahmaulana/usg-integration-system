@@ -15,6 +15,8 @@ class Settings:
     timezone: str
     public_url: str
     sync_interval: int
+    dicom_dir: Path
+    min_free_disk_pct: float
     session_hours: int = 12
 
 
@@ -31,4 +33,6 @@ def load() -> Settings:
         timezone=env.get("USG_TIMEZONE", "Asia/Jakarta"),
         public_url=env.get("USG_PUBLIC_URL") or f"https://{env.get('USG_HOSTNAME', 'localhost')}",
         sync_interval=int(env.get("USGIS_SYNC_INTERVAL", "30")),
+        dicom_dir=Path(env.get("USGIS_DICOM_DIR", "/dicom")),
+        min_free_disk_pct=float(env.get("USGIS_MIN_FREE_DISK_PCT", "10")),
     )

@@ -26,6 +26,8 @@ jobs:
 
   integration:
     runs-on: ubuntu-24.04
+    env:
+      COMPOSE_FILE: compose.yaml:tests/integration/compose.test.yaml
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -44,7 +46,8 @@ jobs:
               -e "s/^USGIS_DB_PASSWORD=$/USGIS_DB_PASSWORD=$(gen)/" \
               -e "s|^USGIS_ADAPTER=none$|USGIS_ADAPTER=fhir|" \
               -e "s|^USGIS_ADAPTER_URL=$|USGIS_ADAPTER_URL=http://fhir:8080/fhir|" \
-              -e "s|^USGIS_SYNC_INTERVAL=30$|USGIS_SYNC_INTERVAL=3|" .env.example > .env
+              -e "s|^USGIS_SYNC_INTERVAL=30$|USGIS_SYNC_INTERVAL=3|" \
+              -e "s/^RESTIC_PASSWORD=$/RESTIC_PASSWORD=$(gen)/" .env.example > .env
           if grep -E '^(USG_ADMIN_PASSWORD|POSTGRES_PASSWORD|ORTHANC_PASSWORD|USGIS_DB_PASSWORD|USGIS_ADAPTER_URL)=$' .env; then
             echo "empty value in .env"; exit 1
           fi
@@ -53,6 +56,9 @@ jobs:
         run: |
           cp tests/integration/devices/*.yaml devices/
           mkdir -p build/synth  # create it as the runner user; Docker would create it as root
+          # 64 MB filesystem for DICOM storage, so the disk-full test can fill it.
+          truncate -s 64M /tmp/usgis-dicom.img && mkfs.ext4 -q -m 0 /tmp/usgis-dicom.img
+          sudo mkdir -p /mnt/usgis-dicom && sudo mount -o loop /tmp/usgis-dicom.img /mnt/usgis-dicom
 
       - name: Start the stack (one command) plus test devices
         run: docker compose --profile test up -d --build
@@ -68,7 +74,7 @@ jobs:
       - name: Integration tests
         run: |
           set -a; . ./.env; set +a
-          USG_CA_CERT=build/root.crt pytest -v -rP -p no:cacheprovider tests/integration
+          USG_CA_CERT=build/root.crt pytest -v -rP -p no:cacheprovider tests/integration/test_phase1.py tests/integration/test_phase2.py tests/integration/test_phase3.py tests/integration/test_phase4.py
 
       - name: Service logs
         if: always()
@@ -81,3 +87,36 @@ jobs:
           path: |
             build/*.png
             build/compose.log
+            build/logs/
+
+  security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Python dependencies (fails on any known vulnerability)
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit -r core/requirements.txt -r requirements-dev.txt
+      - name: Our core image (fails on fixable HIGH/CRITICAL)
+        run: |
+          docker build -t usgis-core:scan core
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 usgis-core:scan
+      - name: Third-party images (report only)
+        if: always()
+        run: |
+          mkdir -p build
+          for img in orthancteam/orthanc:26.11.1 ohif/app:v3.13.18 caddy:2.11.9-alpine postgres:18.7-alpine; do
+            echo "== $img" | tee -a build/trivy-third-party.txt
+            docker run --rm aquasec/trivy:0.77.0 image --quiet --severity HIGH,CRITICAL --ignore-unfixed \
+              --format table "$img" >> build/trivy-third-party.txt 2>&1 || true
+          done
+          grep -E "^(==|Total:)" build/trivy-third-party.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: security-report
+          path: build/trivy-third-party.txt

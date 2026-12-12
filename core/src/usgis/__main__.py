@@ -1,4 +1,5 @@
-"""Entry points: serve (API), ingest (Orthanc follower), sync (SIMRS adapter), contract-test (check an adapter)."""
+"""Entry points: serve (API), ingest (Orthanc follower), sync (SIMRS adapter), contract-test (check an adapter),
+verify-files (re-hash every stored file)."""
 
 import logging
 import os
@@ -49,7 +50,7 @@ def main(command: str) -> None:
                 time.sleep(3)
         log.info("registered %d device(s) in Orthanc", len(device_list))
         worklist.sync(conn, s.worklist_dir)
-        ingest.loop(conn, orthanc, s.worklist_dir)
+        ingest.loop(conn, orthanc, s.worklist_dir, device_list)
     elif command == "sync":
         adapter = adapters.load(os.environ)
         log.info("SIMRS adapter: %s", type(adapter).__name__)
@@ -60,8 +61,17 @@ def main(command: str) -> None:
             print("FAIL", f)
         print("adapter conforms" if not failures else f"{len(failures)} contract failure(s)")
         sys.exit(1 if failures else 0)
+    elif command == "verify-files":
+        # Recompute SHA-256 of every stored file through Orthanc and compare with the hash taken at reception.
+        orthanc = httpx.Client(base_url=s.orthanc_url, auth=("orthanc", s.orthanc_password), timeout=60)
+        rows = conn.execute("SELECT sop_instance_uid, orthanc_id, sha256 FROM instance ORDER BY received_at").fetchall()
+        bad = [r["sop_instance_uid"] for r in rows if ingest.sha256_of(orthanc, r["orthanc_id"])[0] != r["sha256"]]
+        for uid in bad:
+            print("MISMATCH", uid)
+        print(f"checked {len(rows)} files, {len(bad)} mismatches")
+        sys.exit(1 if bad else 0)
     else:
-        sys.exit("usage: python -m usgis serve|ingest|sync|contract-test")
+        sys.exit("usage: python -m usgis serve|ingest|sync|contract-test|verify-files")
 
 
 if __name__ == "__main__":

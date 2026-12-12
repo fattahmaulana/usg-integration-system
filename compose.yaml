@@ -28,6 +28,7 @@ x-core: &core
     - worklists:/worklists
     - ./devices:/devices:ro
     - ./adapters:/app/custom:ro  # your own adapter: USGIS_ADAPTER=module:ClassName
+    - dicom:/dicom:ro  # only to report free disk space in /api/status
 
 services:
   postgres:
@@ -83,6 +84,28 @@ services:
     command: ["python", "-m", "usgis", "sync"]
     healthcheck:
       disable: true
+
+  # Backups (enable with COMPOSE_PROFILES=backup in .env): databases + DICOM files to two restic repositories.
+  backup:
+    profiles: ["backup"]
+    build: ./deploy/backup
+    image: usgis-backup:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      RESTIC_REPOSITORY: /backup
+      RESTIC_REPOSITORY_2: ${RESTIC_REPOSITORY_2:-}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      # Credentials for an offsite RESTIC_REPOSITORY_2 on S3-compatible storage, if used.
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    volumes:
+      - dicom:/dicom
+      - ${USG_BACKUP_DIR:-./backups}:/backup
 
   ohif:
     image: ohif/app:v3.13.18

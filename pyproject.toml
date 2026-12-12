@@ -16,3 +16,6 @@ explicit_package_bases = true
 [tool.pytest.ini_options]
 testpaths = ["core/tests"]
 pythonpath = ["core/src"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S608"]  # test-only SQL sent through psql, built from constants

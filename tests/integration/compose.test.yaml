@@ -1,0 +1,8 @@
+# CI only (COMPOSE_FILE=compose.yaml:tests/integration/compose.test.yaml): DICOM storage on a small dedicated
+# filesystem mounted at /mnt/usgis-dicom, so the disk-full test can fill it without filling the runner.
+volumes:
+  dicom:
+    driver_opts:
+      type: none
+      o: bind
+      device: /mnt/usgis-dicom
