@@ -41,8 +41,13 @@ jobs:
           sed -e "s/^USG_ADMIN_PASSWORD=$/USG_ADMIN_PASSWORD=$(gen)/" \
               -e "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(gen)/" \
               -e "s/^ORTHANC_PASSWORD=$/ORTHANC_PASSWORD=$(gen)/" \
-              -e "s/^USGIS_DB_PASSWORD=$/USGIS_DB_PASSWORD=$(gen)/" .env.example > .env
-          if grep -E '^[A-Z_]+=$' .env; then echo "empty value in .env"; exit 1; fi
+              -e "s/^USGIS_DB_PASSWORD=$/USGIS_DB_PASSWORD=$(gen)/" \
+              -e "s|^USGIS_ADAPTER=none$|USGIS_ADAPTER=fhir|" \
+              -e "s|^USGIS_ADAPTER_URL=$|USGIS_ADAPTER_URL=http://fhir:8080/fhir|" \
+              -e "s|^USGIS_SYNC_INTERVAL=30$|USGIS_SYNC_INTERVAL=3|" .env.example > .env
+          if grep -E '^(USG_ADMIN_PASSWORD|POSTGRES_PASSWORD|ORTHANC_PASSWORD|USGIS_DB_PASSWORD|USGIS_ADAPTER_URL)=$' .env; then
+            echo "empty value in .env"; exit 1
+          fi
 
       - name: Register the test device
         run: |
@@ -74,5 +79,5 @@ jobs:
         with:
           name: integration-evidence
           path: |
-            build/viewer.png
+            build/*.png
             build/compose.log
