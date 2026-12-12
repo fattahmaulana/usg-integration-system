@@ -25,7 +25,7 @@ def test_staff_page_order_and_queue(admin: requests.Session) -> None:
         page.fill("#p", ADMIN[1])
         page.click("button")
         page.wait_for_url(f"{BASE}/app")
-        page.get_by_text("Antrean verifikasi").wait_for()
+        page.locator("#h-queue", has_text="Antrean verifikasi").wait_for()
 
         # New order for the patient of the phase 1 study, which waits in the queue without an order.
         form = page.locator("#new")
@@ -45,7 +45,7 @@ def test_staff_page_order_and_queue(admin: requests.Session) -> None:
         page.screenshot(path=str(SYNTH.parent / "staff-page-id.png"), full_page=True)
 
         page.locator("#lang").click()
-        page.get_by_text("Verification queue").wait_for()
+        page.locator("#h-queue", has_text="Verification queue").wait_for()
         page.screenshot(path=str(SYNTH.parent / "staff-page-en.png"), full_page=True)
         browser.close()
 
