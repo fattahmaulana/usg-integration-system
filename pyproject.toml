@@ -10,7 +10,7 @@ ignore = ["S101", "S603", "S607"]  # asserts and subprocess calls with fixed arg
 [tool.mypy]
 strict = true
 python_version = "3.12"
-mypy_path = ["tools/synth", "tests/integration", "core/src"]
+mypy_path = ["tools/synth", "tools/mock_simrs", "tests/integration", "core/src"]
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
