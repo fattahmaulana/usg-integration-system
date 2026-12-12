@@ -30,7 +30,7 @@ def pixels(seed: int) -> bytes:
     return bytes(out)
 
 
-def instance(study: int, number: int) -> Dataset:
+def instance(study: int, number: int, accession: bool = True) -> Dataset:
     ds = Dataset()
     ds.file_meta = FileMetaDataset()
     ds.file_meta.MediaStorageSOPClassUID = UltrasoundImageStorage
@@ -46,7 +46,8 @@ def instance(study: int, number: int) -> Dataset:
     ds.PatientID = f"SYN{study:05d}"
     ds.PatientBirthDate = "19900101"
     ds.PatientSex = "O"
-    ds.AccessionNumber = f"ACC{study:06d}"
+    # No accession = the operator typed the patient in by hand instead of picking from the worklist.
+    ds.AccessionNumber = f"ACC{study:06d}" if accession else ""
     ds.StudyDate = "20260101"
     ds.StudyTime = "080000"
     ds.StudyID = str(study)
@@ -66,13 +67,19 @@ def instance(study: int, number: int) -> Dataset:
     return ds
 
 
-def main(out_dir: Path, studies: int = 1, per_study: int = 3) -> list[Path]:
+def main(
+    out_dir: Path,
+    studies: int = 1,
+    per_study: int = 3,
+    start: int = 1,
+    no_accession: frozenset[int] = frozenset(),
+) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for s in range(1, studies + 1):
+    for s in range(start, start + studies):
         for n in range(1, per_study + 1):
             path = out_dir / f"study{s:03d}_{n:02d}.dcm"
-            instance(s, n).save_as(path, enforce_file_format=True)
+            instance(s, n, accession=s not in no_accession).save_as(path, enforce_file_format=True)
             written.append(path)
     return written
 

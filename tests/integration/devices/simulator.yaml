@@ -1,0 +1,4 @@
+# Test device: the DCMTK simulator container (see compose.yaml, service "simulator").
+ae_title: USGSIM
+host: 172.30.250.50
+port: 104

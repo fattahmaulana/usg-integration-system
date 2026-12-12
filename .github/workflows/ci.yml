@@ -18,10 +18,11 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -r core/requirements.txt types-PyYAML==6.0.12.20261206
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy tools tests
+      - run: mypy core/src core/tests tools tests
+      - run: pytest -v core/tests
 
   integration:
     runs-on: ubuntu-24.04
@@ -39,11 +40,15 @@ jobs:
           gen() { python -c "import secrets; print(secrets.token_urlsafe(24))"; }
           sed -e "s/^USG_ADMIN_PASSWORD=$/USG_ADMIN_PASSWORD=$(gen)/" \
               -e "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(gen)/" \
-              -e "s/^ORTHANC_PASSWORD=$/ORTHANC_PASSWORD=$(gen)/" .env.example > .env
+              -e "s/^ORTHANC_PASSWORD=$/ORTHANC_PASSWORD=$(gen)/" \
+              -e "s/^USGIS_DB_PASSWORD=$/USGIS_DB_PASSWORD=$(gen)/" .env.example > .env
           if grep -E '^[A-Z_]+=$' .env; then echo "empty value in .env"; exit 1; fi
 
-      - name: Start the stack (one command)
-        run: docker compose up -d
+      - name: Register the test device
+        run: cp tests/integration/devices/*.yaml devices/
+
+      - name: Start the stack (one command) plus test devices
+        run: docker compose --profile test up -d --build
 
       - name: Wait for Caddy's internal CA
         run: |
@@ -57,7 +62,7 @@ jobs:
       - name: Integration tests
         run: |
           set -a; . ./.env; set +a
-          USG_CA_CERT=build/root.crt pytest -v tests/integration
+          USG_CA_CERT=build/root.crt pytest -v -rP -p no:cacheprovider tests/integration
 
       - name: Service logs
         if: always()
@@ -66,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: phase1-evidence
+          name: integration-evidence
           path: |
             build/viewer.png
             build/compose.log
