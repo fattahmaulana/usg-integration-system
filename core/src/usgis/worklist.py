@@ -53,17 +53,20 @@ def sync(conn: Conn, folder: Path) -> None:
 
     shortcut: rewrites every scheduled order on each call; fine for a clinic's daily list, batch it if a
     site keeps thousands of open orders."""
-    rows = conn.execute(
-        "SELECT o.accession_number, o.study_instance_uid, o.procedure_description, o.station_aet,"
-        " o.scheduled_at, p.mrn, p.name, p.birth_date, p.sex"
-        " FROM orders o JOIN patient p ON p.id = o.patient_id WHERE o.status = 'scheduled'"
-    ).fetchall()
-    folder.mkdir(parents=True, exist_ok=True)
-    wanted = {f"{r['accession_number']}.wl": r for r in rows}
-    for name, row in wanted.items():
-        tmp = folder / (name + ".tmp")
-        build(row).save_as(tmp, enforce_file_format=True)
-        tmp.replace(folder / name)  # atomic: Orthanc never reads a half-written file
-    for f in folder.glob("*.wl"):
-        if f.name not in wanted:
-            f.unlink()
+    with conn.transaction():
+        # core and ingest both call this; one at a time, or one could delete a file the other just wrote.
+        conn.execute("SELECT pg_advisory_xact_lock(4242003)")
+        rows = conn.execute(
+            "SELECT o.accession_number, o.study_instance_uid, o.procedure_description, o.station_aet,"
+            " o.scheduled_at, p.mrn, p.name, p.birth_date, p.sex"
+            " FROM orders o JOIN patient p ON p.id = o.patient_id WHERE o.status = 'scheduled'"
+        ).fetchall()
+        folder.mkdir(parents=True, exist_ok=True)
+        wanted = {f"{r['accession_number']}.wl": r for r in rows}
+        for name, row in wanted.items():
+            tmp = folder / (name + ".tmp")
+            build(row).save_as(tmp, enforce_file_format=True)
+            tmp.replace(folder / name)  # atomic: Orthanc never reads a half-written file
+        for f in folder.glob("*.wl"):
+            if f.name not in wanted:
+                f.unlink(missing_ok=True)

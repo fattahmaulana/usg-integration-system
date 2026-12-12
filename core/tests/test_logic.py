@@ -1,5 +1,6 @@
 """Unit tests for the pure parts of the core. No database or Orthanc needed."""
 
+import contextlib
 import hashlib
 from datetime import date, datetime
 from pathlib import Path
@@ -91,6 +92,9 @@ def test_worklist_dataset_and_sync(tmp_path: Path) -> None:
 
         def execute(self, _q: str) -> "FakeConn":
             return self
+
+        def transaction(self) -> contextlib.nullcontext[None]:
+            return contextlib.nullcontext()
 
         def fetchall(self) -> list[dict[str, object]]:
             return self.rows

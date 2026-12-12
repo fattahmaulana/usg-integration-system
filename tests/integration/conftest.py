@@ -77,4 +77,11 @@ def admin() -> requests.Session:
             return False
 
     wait_until(ready, 180, "core API")
+
+    def device_registered() -> bool:
+        # Orthanc refuses the association until ingest has registered the simulator from devices/*.yaml.
+        probe = ("findscu", "-W", "-aet", "USGSIM", "-aec", "USGIS", "orthanc", "4242", "-k", "AccessionNumber=NONE")
+        return compose("exec", "-T", "simulator", *probe).returncode == 0
+
+    wait_until(device_registered, 120, "device registration")
     return login(*ADMIN)
