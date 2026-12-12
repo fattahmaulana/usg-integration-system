@@ -1,0 +1,18 @@
+# shortcut: one shared admin login via basic_auth; Phase 2 replaces it with per-user roles (forward_auth to core).
+{$USG_HOSTNAME} {
+	tls internal
+
+	basic_auth {
+		{$USG_ADMIN_USER} {$USG_ADMIN_HASH}
+	}
+
+	handle /dicom-web/* {
+		reverse_proxy orthanc:8042 {
+			header_up Authorization "Basic {$ORTHANC_BASIC}"
+		}
+	}
+
+	handle {
+		reverse_proxy ohif:80
+	}
+}

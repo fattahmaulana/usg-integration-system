@@ -1,0 +1,45 @@
+{
+  "Name": "USGIS",
+  "DicomAet": "USGIS",
+  "DicomPort": 4242,
+  "DicomCheckCalledAet": true,
+
+  "DicomAlwaysAllowEcho": true,
+  "DicomAlwaysAllowStore": false,
+  "DicomAlwaysAllowFind": false,
+  "DicomAlwaysAllowFindWorklist": false,
+  "DicomAlwaysAllowGet": false,
+  "DicomAlwaysAllowMove": false,
+  "DicomCheckModalityHost": false,
+  "DicomModalities": {
+    "usgsim": { "AET": "USGSIM", "Host": "simulator", "Port": 104 }
+  },
+
+  "RemoteAccessAllowed": true,
+  "AuthenticationEnabled": true,
+  "RegisteredUsers": { "orthanc": "${ORTHANC_PASSWORD}" },
+
+  "OverwriteInstances": false,
+  "StorageDirectory": "/var/lib/orthanc/db",
+  "StorageCompression": false,
+
+  "PostgreSQL": {
+    "EnableIndex": true,
+    "EnableStorage": false,
+    "Host": "postgres",
+    "Port": 5432,
+    "Database": "orthanc",
+    "Username": "orthanc",
+    "Password": "${POSTGRES_PASSWORD}",
+    "Lock": false
+  },
+
+  "DicomWeb": {
+    "Enable": true,
+    "Root": "/dicom-web/",
+    "EnableWado": true,
+    "Ssl": true,
+    "StudiesMetadata": "Full",
+    "SeriesMetadata": "Full"
+  }
+}
