@@ -1,0 +1,30 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    orthanc_url: str
+    orthanc_password: str
+    worklist_dir: Path
+    devices_dir: Path
+    admin_user: str
+    admin_password: str
+    timezone: str
+    session_hours: int = 12
+
+
+def load() -> Settings:
+    env = os.environ
+    return Settings(
+        database_url=env["USGIS_DATABASE_URL"],
+        orthanc_url=env.get("ORTHANC_URL", "http://orthanc:8042"),
+        orthanc_password=env["ORTHANC_PASSWORD"],
+        worklist_dir=Path(env.get("USGIS_WORKLIST_DIR", "/worklists")),
+        devices_dir=Path(env.get("USGIS_DEVICES_DIR", "/devices")),
+        admin_user=env["USG_ADMIN_USER"],
+        admin_password=env["USG_ADMIN_PASSWORD"],
+        timezone=env.get("USG_TIMEZONE", "Asia/Jakarta"),
+    )
