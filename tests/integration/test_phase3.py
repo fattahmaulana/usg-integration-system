@@ -124,7 +124,7 @@ def test_link_mode_patient_link_opens_exactly_that_patient(admin: requests.Sessi
         browser = p.chromium.launch()
         page = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 800}).new_page()
         page.goto(f"{BASE}/api/patients/{mrn}/viewer")  # not logged in yet: goes through the login page
-        page.wait_for_url("**/login?next=*")
+        page.wait_for_url(lambda url: "/login" in url and "next=" in url)
         page.fill("#u", ADMIN[0])
         page.fill("#p", ADMIN[1])
         with page.expect_response(lambda r: "/frames/" in r.url and r.status == 200, timeout=60_000):
