@@ -109,7 +109,7 @@ services:
       - ${USG_BACKUP_DIR:-./backups}:/backup
 
   ohif:
-    image: ohif/app:v3.13.18
+    image: ohif/app:v3.13.19
     restart: unless-stopped
     volumes:
       - ./deploy/ohif/app-config.js:/usr/share/nginx/html/app-config.js:ro
