@@ -4,4 +4,4 @@ requests==2.34.2
 types-requests==2.33.0.20261030
 playwright==1.66.0
 ruff==0.17.7
-mypy==2.4.1
+mypy==2.5.0
