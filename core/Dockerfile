@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/src DEBIAN_FRONTEND=noninteractive
 WORKDIR /app
 # The base image lags behind Debian security fixes (found by the Trivy scan in CI).
